@@ -14,7 +14,7 @@ GitHub Action to install the **Temzunari** (`/te.mɯ.zɯ.na.ɾi/`) compiler (`te
 
 ## Usage
 
-> **Supply-Chain Best Practice**: Always pin `temzunari/setup-temzunari` to its full-length 64-character SHA-256 commit hash (note: `temzunari/setup-temzunari` is a Git SHA-256 repository; if using `pinact` `<= 5.0.2`, add `temzunari/setup-temzunari` to `ignore_actions` in `.pinact.yaml` until `pinact` adds 64-character SHA-256 commit support).
+> **Supply-Chain Best Practice**: Always pin `temzunari/setup-temzunari` to its full-length 64-character SHA-256 commit hash (e.g. via [`pinact`](https://github.com/suzuki-shunsuke/pinact)).
 
 ### Install Latest Release
 
@@ -24,7 +24,7 @@ steps:
     with:
       persist-credentials: false
 
-  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+  - uses: temzunari/setup-temzunari@9cd490ce07f1f71f6f861984ff0ddc16ff22063055ac636731c1ee9352b45025 # v0.1.0
 
   - run: |
       temzunari version
@@ -34,7 +34,7 @@ steps:
 ### Pin an Exact Version & Archive SHA-256
 
 ```yaml
-  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+  - uses: temzunari/setup-temzunari@9cd490ce07f1f71f6f861984ff0ddc16ff22063055ac636731c1ee9352b45025 # v0.1.0
     with:
       version: "2.6.0"
       sha256: "eb3c6fa6a42bfdf0cea6ca6f64f85c6d55e044edf55b029c1e2148393c75a0ec"
@@ -45,7 +45,7 @@ steps:
 When pointing `version-file` at a `bootstrap.lock`, `setup-temzunari` automatically enforces `BOOTSTRAP_VERSION`, `BOOTSTRAP_ARCHIVE_SHA256`, and `BOOTSTRAP_BIN_SHA256`:
 
 ```yaml
-  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+  - uses: temzunari/setup-temzunari@9cd490ce07f1f71f6f861984ff0ddc16ff22063055ac636731c1ee9352b45025 # v0.1.0
     with:
       version-file: "bootstrap.lock"
 ```
