@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "45 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit, Security Invariants & Keyring Sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run local unit and cache-poisoning regression tests
+        run: |
+          set -euo pipefail
+          bash tests/run-local-tests.sh
+
+      - name: Verify bundled Minisign keyring matches upstream temzunari/temzunari
+        run: |
+          set -euo pipefail
+          UPSTREAM_KR="$(mktemp /tmp/upstream-keyring-XXXXXX.json)"
+          trap 'rm -f "${UPSTREAM_KR}"' EXIT INT TERM
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
+            "https://raw.githubusercontent.com/temzunari/temzunari/main/keys/minisign/keyring.json" \
+            -o "${UPSTREAM_KR}"
+          diff -u "${UPSTREAM_KR}" keys/minisign/keyring.json
+
+  e2e-latest:
+    name: E2E Setup (Latest + Full 4-Layer Verification)
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup latest Temzunari toolchain
+        id: setup
+        uses: ./
+
+      - name: Verify outputs and compile a native Static-PIE program with sysroot std
+        env:
+          OUT_VERSION: ${{ steps.setup.outputs.version }}
+          OUT_TAG: ${{ steps.setup.outputs.tag }}
+          OUT_TMZ_PATH: ${{ steps.setup.outputs.temzunari-path }}
+          OUT_LSP_PATH: ${{ steps.setup.outputs.temzunari-lsp-path }}
+          OUT_SYSROOT: ${{ steps.setup.outputs.sysroot-path }}
+        run: |
+          set -euo pipefail
+          [ -n "${OUT_VERSION}" ]
+          [ "${OUT_TAG}" = "v${OUT_VERSION}" ]
+          [ -x "${OUT_TMZ_PATH}" ]
+          [ -x "${OUT_LSP_PATH}" ]
+          [ -d "${OUT_SYSROOT}/lib/std" ]
+          [ "$(command -v temzunari)" = "${OUT_TMZ_PATH}" ]
+          [ "$(command -v temzunari-lsp)" = "${OUT_LSP_PATH}" ]
+          [ "$(temzunari version)" = "temzunari ${OUT_VERSION}" ]
+
+          SMOKE_DIR="$(mktemp -d /tmp/tmz-action-smoke-XXXXXX)"
+          trap 'rm -rf "${SMOKE_DIR}"' EXIT INT TERM
+          printf 'import std.io;\nfunction main(): Int32 { _ = io.stdout(); return 0i32; }\n' > "${SMOKE_DIR}/main.tmznr"
+          unset TEMZUNARI_STD_DIR || true
+          temzunari compile "${SMOKE_DIR}/main.tmznr" -o "${SMOKE_DIR}/smoke_bin" --mode=release-safe --jobs=1
+          "${SMOKE_DIR}/smoke_bin"
+
+  e2e-pinned-and-version-files:
+    name: E2E Setup (Pinned SHA-256, Cache Re-Verify & Version Files)
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pinned Temzunari v2.6.0 with explicit archive SHA-256
+        id: pinned
+        uses: ./
+        with:
+          version: "2.6.0"
+          sha256: "eb3c6fa6a42bfdf0cea6ca6f64f85c6d55e044edf55b029c1e2148393c75a0ec"
+
+      - name: Create bootstrap.lock and .temzunari-version fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp-e2e-fixtures
+          cat > .tmp-e2e-fixtures/bootstrap.lock <<'EOF'
+          BOOTSTRAP_VERSION="2.6.0"
+          BOOTSTRAP_ARCHIVE_SHA256="eb3c6fa6a42bfdf0cea6ca6f64f85c6d55e044edf55b029c1e2148393c75a0ec"
+          BOOTSTRAP_BIN_SHA256="e5ac535d00c2e3025d16e8562930ed7c230e2c5d55ace164f185fc985f60630a"
+          EOF
+          printf 'v2.5.0\n' > .tmp-e2e-fixtures/.temzunari-version
+
+      - name: Setup from bootstrap.lock (verifying cached bundle re-verification & binary SHA-256)
+        id: from_lock
+        uses: ./
+        with:
+          version-file: ".tmp-e2e-fixtures/bootstrap.lock"
+
+      - name: Verify bootstrap.lock resolution and cached bundle hit
+        env:
+          LOCK_VER: ${{ steps.from_lock.outputs.version }}
+          LOCK_CACHE_HIT: ${{ steps.from_lock.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          [ "${LOCK_VER}" = "2.6.0" ]
+          [ "${LOCK_CACHE_HIT}" = "true" ]
+          [ "$(temzunari version)" = "temzunari 2.6.0" ]
+
+      - name: Setup from .temzunari-version (v2.5.0)
+        id: from_verfile
+        uses: ./
+        with:
+          version-file: ".tmp-e2e-fixtures/.temzunari-version"
+
+      - name: Verify v2.5.0 switch on PATH
+        env:
+          VF_VER: ${{ steps.from_verfile.outputs.version }}
+        run: |
+          set -euo pipefail
+          [ "${VF_VER}" = "2.5.0" ]
+          [ "$(temzunari version)" = "temzunari 2.5.0" ]
+          rm -rf .tmp-e2e-fixtures

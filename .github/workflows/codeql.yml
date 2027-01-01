@@ -5,11 +5,13 @@ on:
     branches:
       - main
     paths:
+      - "action.yml"
       - ".github/workflows/**"
   pull_request:
     branches:
       - main
     paths:
+      - "action.yml"
       - ".github/workflows/**"
   schedule:
     - cron: "30 4 * * 1"

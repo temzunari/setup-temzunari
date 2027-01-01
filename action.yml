@@ -1,0 +1,106 @@
+name: "Setup Temzunari"
+description: "Install the Temzunari compiler, LSP, and standard library sysroot with multi-layer cryptographic verification."
+author: "drumato"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  version:
+    description: "Temzunari version to install (e.g. 'latest', '2.6.0', or 'v2.6.0'). Defaults to 'latest' when 'version-file' is unset."
+    required: false
+    default: ""
+  version-file:
+    description: "Path to a version file relative to the workspace (supports bootstrap.lock or .temzunari-version)."
+    required: false
+    default: ""
+  sha256:
+    description: "Optional expected SHA-256 hex digest of temzunari-<version>-linux-x86_64.tar.zst."
+    required: false
+    default: ""
+  verify-attestation:
+    description: "Verify SLSA Build Level 2 provenance and GitHub Immutable Release attestations via GitHub CLI."
+    required: false
+    default: "true"
+  verify-minisign:
+    description: "Verify offline Minisign signature (SHA256SUMS.minisig) against the bundled keyring policy."
+    required: false
+    default: "true"
+  cache:
+    description: "Cache the downloaded release bundle via actions/cache (cryptographic verification still runs on every cache hit)."
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used for authenticated GitHub Releases and Attestations API requests."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: "Resolved Temzunari semantic version without leading 'v' (e.g. '2.6.0')."
+    value: ${{ steps.resolve.outputs.version }}
+  tag:
+    description: "Resolved Temzunari release tag (e.g. 'v2.6.0')."
+    value: ${{ steps.resolve.outputs.tag }}
+  cache-hit:
+    description: "Whether the release download bundle was restored from cache ('true' or 'false')."
+    value: ${{ steps.install.outputs.cache_hit }}
+  temzunari-path:
+    description: "Absolute path to the installed temzunari compiler binary."
+    value: ${{ steps.install.outputs.temzunari_path }}
+  temzunari-lsp-path:
+    description: "Absolute path to the installed temzunari-lsp binary."
+    value: ${{ steps.install.outputs.temzunari_lsp_path }}
+  sysroot-path:
+    description: "Absolute path to the installed Temzunari sysroot directory containing bin/ and lib/std/."
+    value: ${{ steps.install.outputs.sysroot_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Resolve Temzunari version and validate inputs
+      id: resolve
+      shell: bash
+      env:
+        TMZ_ACTION_PATH: ${{ github.action_path }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_VERSION_FILE: ${{ inputs.version-file }}
+        INPUT_SHA256: ${{ inputs.sha256 }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        WORKSPACE_DIR: ${{ github.workspace }}
+        RUNNER_OS_VAL: ${{ runner.os }}
+        RUNNER_ARCH_VAL: ${{ runner.arch }}
+        RUNNER_TEMP_DIR: ${{ runner.temp }}
+      run: |
+        set -euo pipefail
+        bash "${TMZ_ACTION_PATH}/scripts/resolve-version.sh"
+
+    - name: Restore cached Temzunari release bundle
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.resolve.outputs.cache_dir }}
+        key: ${{ steps.resolve.outputs.cache_key }}
+
+    - name: Verify and install Temzunari toolchain
+      id: install
+      shell: bash
+      env:
+        TMZ_ACTION_PATH: ${{ github.action_path }}
+        TMZ_VERSION: ${{ steps.resolve.outputs.version }}
+        TMZ_TAG: ${{ steps.resolve.outputs.tag }}
+        TMZ_ARCH: ${{ steps.resolve.outputs.arch }}
+        TMZ_CACHE_DIR: ${{ steps.resolve.outputs.cache_dir }}
+        TMZ_EXPECTED_ARCHIVE_SHA256: ${{ steps.resolve.outputs.expected_archive_sha256 }}
+        TMZ_EXPECTED_BIN_SHA256: ${{ steps.resolve.outputs.expected_bin_sha256 }}
+        INPUT_VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+        INPUT_VERIFY_MINISIGN: ${{ inputs.verify-minisign }}
+        INPUT_CACHE: ${{ inputs.cache }}
+        STEP_CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        RUNNER_TEMP_DIR: ${{ runner.temp }}
+      run: |
+        set -euo pipefail
+        bash "${TMZ_ACTION_PATH}/scripts/install-temzunari.sh"

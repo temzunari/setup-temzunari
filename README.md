@@ -1,20 +1,85 @@
-# <repository-name>
+# setup-temzunari
 
-<Short description of the repository> — part of the **Temzunari** (`/te.mɯ.zɯ.na.ɾi/`) project.
+GitHub Action to install the **Temzunari** (`/te.mɯ.zɯ.na.ɾi/`) compiler (`temzunari`), language server (`temzunari-lsp`), and standard library sysroot (`lib/std`) with multi-layer cryptographic verification.
 
-<!--
-Template Checklist (remove this section after initializing a new repository from temzunari/repository-template):
+## Features
 
-1. Replace `<repository-name>` and `<Short description of the repository>` in `README.md`, `SECURITY.md`, and `AGENTS.md`.
-2. Update repository metadata (`description`, `homepage`, `topics`).
-3. Apply Temzunari standard GitHub repository settings (not copied automatically by GitHub Template Repositories):
-   - General: `has_wiki=false`, `has_projects=false`, `has_discussions=false`, `delete_branch_on_merge=true`, `web_commit_signoff_required=true`
-   - Security: Dependabot vulnerability alerts, Dependabot security updates, Secret scanning, Push protection, Private vulnerability reporting
-   - Releases: Enable Immutable Releases
-   - Rulesets: `protect-main` (default branch: deletion, non_fast_forward, required_linear_history) and `protect-tags` (all tags: deletion, update, non_fast_forward)
-   - Actions: `allowed_actions=selected`, `sha_pinning_required=true`, `default_workflow_permissions=read`, `can_approve_pull_request_reviews=false`
-4. Run `pinact run -u` whenever adding or editing `.github/workflows/*.yml`.
--->
+- **Zero-npm Composite Action**: Pure `bash` + Python 3 standard library with zero external npm dependencies or opaque bundled JavaScript artifacts.
+- **4-Layer Cryptographic Supply-Chain Verification (Fail-Closed by Default)**:
+  1. **GitHub Immutable Release Attestation** (`gh release verify-asset`)
+  2. **SLSA Build Level 2 Provenance** (`gh attestation verify --signer-workflow temzunari/temzunari/.github/workflows/_build-release.yml --deny-self-hosted-runners`)
+  3. **Offline Minisign Signature & Keyring Policy** (`keys/minisign/keyring.json` enforcing tag validity boundaries and revocation checks)
+  4. **SHA-256 Checksum & Cache-Poisoning Defense** (caches only the raw release bundle and re-runs all cryptographic checks on every cache hit before extracting to an isolated `$RUNNER_TEMP` directory)
+- **Sysroot-Ready Installation**: Preserves `<sysroot>/bin/{temzunari,temzunari-lsp}` and `<sysroot>/lib/std` so `temzunari` resolves the standard library automatically without requiring `TEMZUNARI_STD_DIR`.
+
+## Usage
+
+> **Supply-Chain Best Practice**: Always pin `temzunari/setup-temzunari` to a full 40-character commit SHA (e.g. via [`pinact`](https://github.com/suzuki-shunsuke/pinact)).
+
+### Install Latest Release
+
+```yaml
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      persist-credentials: false
+
+  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+
+  - run: |
+      temzunari version
+      temzunari test --mode=release-safe
+```
+
+### Pin an Exact Version & Archive SHA-256
+
+```yaml
+  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+    with:
+      version: "2.6.0"
+      sha256: "eb3c6fa6a42bfdf0cea6ca6f64f85c6d55e044edf55b029c1e2148393c75a0ec"
+```
+
+### Read Version from `bootstrap.lock` or `.temzunari-version`
+
+When pointing `version-file` at a `bootstrap.lock`, `setup-temzunari` automatically enforces `BOOTSTRAP_VERSION`, `BOOTSTRAP_ARCHIVE_SHA256`, and `BOOTSTRAP_BIN_SHA256`:
+
+```yaml
+  - uses: temzunari/setup-temzunari@<commit-sha> # v0.1.0
+    with:
+      version-file: "bootstrap.lock"
+```
+
+## Inputs
+
+| Name | Required | Default | Description |
+| :--- | :---: | :---: | :--- |
+| `version` | No | `""` | Temzunari version (`"latest"`, `"2.6.0"`, `"v2.6.0"`). Defaults to `"latest"` when `version-file` is unset. |
+| `version-file` | No | `""` | Workspace-relative path to `bootstrap.lock` or `.temzunari-version` (mutually exclusive with `version`). |
+| `sha256` | No | `""` | Optional expected 64-character hex SHA-256 digest of `temzunari-<version>-linux-x86_64.tar.zst`. |
+| `verify-attestation` | No | `"true"` | Verify SLSA Build Level 2 provenance and GitHub Immutable Release attestations via `gh`. |
+| `verify-minisign` | No | `"true"` | Verify offline Minisign signature (`SHA256SUMS.minisig`) against [`keys/minisign/keyring.json`](./keys/minisign/keyring.json). |
+| `cache` | No | `"true"` | Cache downloaded release bundle via `actions/cache` (cryptographic checks still run on every cache hit). |
+| `github-token` | No | `${{ github.token }}` | Token for authenticated GitHub Releases and Attestations API requests (`contents: read` is sufficient). |
+
+## Outputs
+
+| Name | Description |
+| :--- | :--- |
+| `version` | Resolved semantic version without leading `v` (e.g. `2.6.0`). |
+| `tag` | Resolved Git release tag (e.g. `v2.6.0`). |
+| `cache-hit` | Whether the release bundle was restored from `actions/cache` (`"true"` or `"false"`). |
+| `temzunari-path` | Absolute path to `<sysroot>/bin/temzunari`. |
+| `temzunari-lsp-path` | Absolute path to `<sysroot>/bin/temzunari-lsp`. |
+| `sysroot-path` | Absolute path to `<sysroot>` containing `bin/` and `lib/std/`. |
+
+## Platform Support
+
+`temzunari/temzunari` currently publishes native Static-PIE toolchains for **`linux-x86_64`** (`ubuntu-latest` / Linux `x86_64` runners).
+
+## Security
+
+- [Security Policy](./SECURITY.md) — Multi-layer verification architecture and vulnerability reporting via GitHub Private Vulnerability Reporting
 
 ## Development & Contributions
 
