@@ -204,7 +204,7 @@ yaml_files = [os.path.join(root, "action.yml")] + sorted(
 )
 
 uses_re = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)")
-sha_pin_re = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+sha_pin_re = re.compile(r"^[^@]+@(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 for path in yaml_files:
     with open(path, "r", encoding="utf-8") as fh:

@@ -14,7 +14,7 @@ GitHub Action to install the **Temzunari** (`/te.mɯ.zɯ.na.ɾi/`) compiler (`te
 
 ## Usage
 
-> **Supply-Chain Best Practice**: Always pin `temzunari/setup-temzunari` to a full 40-character commit SHA (e.g. via [`pinact`](https://github.com/suzuki-shunsuke/pinact)).
+> **Supply-Chain Best Practice**: Always pin `temzunari/setup-temzunari` to its full-length 64-character SHA-256 commit hash (note: `temzunari/setup-temzunari` is a Git SHA-256 repository; if using `pinact` `<= 5.0.2`, add `temzunari/setup-temzunari` to `ignore_actions` in `.pinact.yaml` until `pinact` adds 64-character SHA-256 commit support).
 
 ### Install Latest Release
 
